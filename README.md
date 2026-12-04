@@ -2,9 +2,9 @@
 
 With `runtime-async=on`, a Hot Reload edit does not reach an async method that is already suspended at an `await`: it resumes in the old code. With classic async it resumes in the new code. `dotnet watch` reports "changes applied" in both cases.
 
-Tracking issue: [dotnet/roslyn#77954](https://github.com/dotnet/roslyn/issues/77954) (EnC support for runtime async, empty body).
+Tracking issue: [dotnet/roslyn#77954](https://github.com/dotnet/roslyn/issues/77954) (EnC support for runtime async).
 
-CI: (run link added after the first run)
+CI: [run 47427033994](https://github.com/TheCodeTraveler/runtime-async-hot-reload-repro/actions/runs/47427033994)
 Upstream comment: (link added after posting)
 
 ## Repro
