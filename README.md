@@ -5,7 +5,7 @@ With `runtime-async=on`, a Hot Reload edit does not reach an async method that i
 Tracking issue: [dotnet/roslyn#77954](https://github.com/dotnet/roslyn/issues/77954) (EnC support for runtime async).
 
 CI: [run 47427033994](https://github.com/TheCodeTraveler/runtime-async-hot-reload-repro/actions/runs/47427033994)
-Upstream comment: (link added after posting)
+Upstream comment: [dotnet/roslyn#77954](https://github.com/dotnet/roslyn/issues/77954#issuecomment-7424843379)
 
 ## Repro
 
