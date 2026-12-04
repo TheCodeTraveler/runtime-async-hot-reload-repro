@@ -1,0 +1,90 @@
+name: repro
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: ${{ matrix.project }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+        project: [classic, runtime-async, sync]
+        include:
+          - { project: classic,       role: control, expected: EDITED,   flags: IL }
+          - { project: runtime-async, role: bug,     expected: ORIGINAL, flags: Async }
+          - { project: sync,          role: contrast, expected: ORIGINAL, flags: IL }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Run dotnet watch and assert the ticks after the edit
+        run: ./run.sh "${{ matrix.project }}" "${{ matrix.expected }}" "${{ matrix.flags }}"
+
+      - name: Write the case summary
+        if: always()
+        run: |
+          result=results/${{ matrix.project }}/result.json
+          {
+            echo "### ${{ matrix.project }} (${{ matrix.role }}) on ${{ matrix.os }}"
+            echo "| Runtime | Suspended call 1, ticks after the edit | New call 2 | Verdict |"
+            echo "|---|---|---|---|"
+            if [ -f "$result" ]; then
+              python3 - "$result" "${{ matrix.role }}" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          role = sys.argv[2]
+          ok = r['result'] == 'pass'
+          if role == 'bug':
+              verdict = ('bug reproduced: suspended call kept ORIGINAL, new call EDITED' if ok
+                         else 'bug not shown (see the failed check in the run step)')
+          elif role == 'control':
+              verdict = 'control clean: suspended call picked up EDITED, new call EDITED' if ok else 'control not clean (see the failed check in the run step)'
+          else:
+              verdict = 'contrast: active synchronous frame kept ORIGINAL, new call EDITED' if ok else 'contrast not as expected (see the failed check in the run step)'
+          print(f"| {r['runtime']} | {r['observed'] or 'none'} (expected {r['expected']}) | {r['new_call']} | {verdict} |")
+          PY
+            else
+              echo "| not run | not run | not run | fail (no result file) |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.project }}-${{ matrix.os }}
+          path: |
+            results/${{ matrix.project }}/watch.log
+            results/${{ matrix.project }}/result.json
+            results/${{ matrix.project }}/Program.cs
+          if-no-files-found: error
+
+  verdict:
+    name: verdict
+    needs: repro
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Assert every case met its expectation
+        env:
+          CASE_RESULTS: ${{ needs.repro.result }}
+        run: |
+          {
+            echo '### Verdict'
+            echo
+            echo 'Green only when, on ubuntu and macos, the runtime-async bug case shows the bug (suspended call keeps ORIGINAL, new call EDITED) and the classic control is clean and the sync contrast matches its row. Result of all cases: `'"$CASE_RESULTS"'`.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$CASE_RESULTS" = success
